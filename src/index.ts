@@ -1,221 +1,114 @@
+import { eq } from "drizzle-orm";
 import { db } from "./db/db";
 import { todosTable } from "./db/schema";
-import { eq } from "drizzle-orm";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+};
+
+function jsonResponse(body: unknown, status = 200) {
+  return Response.json(body, {
+    status,
+    headers: corsHeaders,
+  });
+}
 
 const server = Bun.serve({
   port: 8000,
   routes: {
-    "/": Response.json({
-      message: "you are accessing our todos API",
-    }),
+    "/": new Response(
+      JSON.stringify({ message: "you are accessing our todos API" }),
+      { headers: { "Content-Type": "application/json", ...corsHeaders } },
+    ),
 
     "/api/todos": {
+      OPTIONS: () => new Response(null, { status: 204, headers: corsHeaders }),
       GET: async () => {
         const todos = await db.select().from(todosTable);
-        return Response.json(
-          {
-            message: "Get todos is success",
-            data: todos,
-          },
-          { status: 200 },
-        );
+        return jsonResponse({
+          message: "Get todos is success",
+          data: todos,
+        });
       },
       POST: async (req) => {
         const body = (await req.json()) as {
-          title: string;
-          content: string;
+          title?: string;
+          content?: string;
         };
 
-        if (!body.title || !body.content) {
-          return Response.json(
-            {
-              message: "Title and content is empty",
-            },
-            { status: 400 },
+        if (!body.title?.trim() || !body.content?.trim()) {
+          return jsonResponse(
+            { message: "Title and content cannot be empty" },
+            400,
           );
         }
 
         const [newTodo] = await db
           .insert(todosTable)
           .values({
-            title: body.title,
-            content: body.content,
+            title: body.title.trim(),
+            content: body.content.trim(),
           })
           .returning();
 
-        // insert into db
-        return Response.json(
+        return jsonResponse(
           {
             message: "Create todo is success",
             data: newTodo,
           },
-          { status: 201 },
+          201,
         );
       },
     },
 
     "/api/todos/:id": {
+      OPTIONS: () => new Response(null, { status: 204, headers: corsHeaders }),
       GET: async (req) => {
-        // get todo by id from db
-        const params = req.params;
-        const id = Number(params.id);
-
+        const id = Number(req.params.id);
         if (Number.isNaN(id)) {
-          return Response.json(
-            {
-              message: "Invalid id",
-            },
-            { status: 400 },
-          );
+          return jsonResponse({ message: "Invalid id" }, 400);
         }
 
         const [todo] = await db
           .select()
           .from(todosTable)
-          .where(eq(todosTable.id, Number(params.id)));
+          .where(eq(todosTable.id, id));
 
         if (!todo) {
-          return Response.json(
-            {
-              message: "Todo id not found",
-            },
-            { status: 404 },
-          );
+          return jsonResponse({ message: "Todo id not found" }, 404);
         }
 
-        return Response.json(
-          {
-            message: "Get todo by id is success",
-            data: todo,
-          },
-          { status: 200 },
-        );
-      },
-      PATCH: async (req) => {
-        const params = req.params;
-        const id = Number(params.id);
-        const body = (await req.json()) as {
-          title?: string;
-          content?: string;
-        };
-
-        if (Number.isNaN(id)) {
-          return Response.json(
-            {
-              message: "Invalid id",
-            },
-            { status: 400 },
-          );
-        }
-        if (body.title !== undefined && !body.title.trim()) {
-          return Response.json(
-            {
-              message: "Title cannot be empty",
-            },
-            { status: 400 },
-          );
-        }
-
-        const [updatedTodo] = await db
-          .update(todosTable)
-          .set({
-            title: body.title,
-            content: body.content,
-          })
-          .where(eq(todosTable.id, id))
-          .returning();
-
-        if (!updatedTodo) {
-          return Response.json(
-            {
-              message: "Todo id not found",
-            },
-            { status: 404 },
-          );
-        }
-
-        return Response.json(
-          {
-            message: "Update todo is success",
-            data: updatedTodo,
-          },
-          { status: 200 },
-        );
-      },
-      DELETE: async (req) => {
-        const params = req.params;
-        const id = Number(params.id);
-
-        if (Number.isNaN(id)) {
-          return Response.json(
-            {
-              message: "Invalid id",
-            },
-            { status: 400 },
-          );
-        }
-
-        const [deletedTodo] = await db
-          .delete(todosTable)
-          .where(eq(todosTable.id, id))
-          .returning();
-
-        if (!deletedTodo) {
-          return Response.json(
-            {
-              message: "Todo id not found",
-            },
-            { status: 404 },
-          );
-        }
-
-        return Response.json(
-          {
-            message: "Delete todo is success",
-            data: deletedTodo,
-          },
-          { status: 200 },
-        );
+        return jsonResponse({
+          message: "Get todo by id is success",
+          data: todo,
+        });
       },
     },
-    "/api/todos/:id/complete": {
-      POST: async (req) => {
-        const params = req.params;
-        const id = Number(params.id);
 
+    "/api/todos/:id/complete": {
+      OPTIONS: () => new Response(null, { status: 204, headers: corsHeaders }),
+      POST: async (req) => {
+        const id = Number(req.params.id);
         if (Number.isNaN(id)) {
-          return Response.json(
-            {
-              message: "Invalid id",
-            },
-            { status: 400 },
-          );
+          return jsonResponse({ message: "Invalid id" }, 400);
         }
 
         const [completedTodo] = await db
           .update(todosTable)
-          .set({
-            completed: true,
-          })
+          .set({ completed: true })
           .where(eq(todosTable.id, id))
           .returning();
 
         if (!completedTodo) {
-          return Response.json(
-            {
-              message: "Todo id not found",
-            },
-            { status: 404 },
-          );
+          return jsonResponse({ message: "Todo id not found" }, 404);
         }
 
-        return Response.json(
-          {
-            message: "Complete todo is success",
-            data: completedTodo,
-          },
-          { status: 200 },
-        );
+        return jsonResponse({
+          message: "Complete todo is success",
+          data: completedTodo,
+        });
       },
     },
   },
